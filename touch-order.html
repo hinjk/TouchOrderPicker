@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>순서 뽑기</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;700;900&family=Space+Mono:wght@700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --glow1: #ff3cac;
+    --glow2: #784ba0;
+    --glow3: #2b86c5;
+    --accent: #00f5ff;
+    --text: #e8e8ff;
+    --dim: rgba(255,255,255,0.15);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: 'Noto Sans KR', sans-serif;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Animated background */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: 
+      radial-gradient(ellipse 60% 40% at 20% 20%, rgba(120,75,160,0.25) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(43,134,197,0.2) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 60% at 50% 50%, rgba(255,60,172,0.1) 0%, transparent 60%);
+    animation: bgPulse 6s ease-in-out infinite alternate;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  @keyframes bgPulse {
+    from { opacity: 0.6; transform: scale(1); }
+    to   { opacity: 1;   transform: scale(1.05); }
+  }
+
+  /* Grid texture */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: 
+      linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #canvas {
+    position: fixed; inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  #ui {
+    position: fixed; inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 60px 24px 50px;
+    pointer-events: none;
+  }
+
+  .top-section {
+    text-align: center;
+  }
+
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 6px;
+    color: var(--accent);
+    text-transform: uppercase;
+    opacity: 0.7;
+    margin-bottom: 10px;
+  }
+
+  h1 {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--text);
+    line-height: 1.1;
+    letter-spacing: -0.5px;
+  }
+
+  h1 span {
+    background: linear-gradient(135deg, #ff3cac, #784ba0, #2b86c5);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .instruction-box {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+    padding: 14px 24px;
+    backdrop-filter: blur(10px);
+    text-align: center;
+  }
+
+  .instruction-text {
+    font-size: 16px;
+    font-weight: 300;
+    color: rgba(255,255,255,0.6);
+    line-height: 1.6;
+  }
+
+  .instruction-text strong {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .counter {
+    font-family: 'Space Mono', monospace;
+    font-size: 64px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+    text-shadow: 0 0 30px rgba(0,245,255,0.4);
+    transition: transform 0.1s;
+  }
+
+  .counter-label {
+    font-size: 12px;
+    letter-spacing: 4px;
+    color: rgba(255,255,255,0.3);
+    margin-top: 6px;
+    text-transform: uppercase;
+  }
+
+  .reset-btn {
+    pointer-events: all;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 50px;
+    color: var(--text);
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 14px 40px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    backdrop-filter: blur(10px);
+    transition: all 0.2s;
+    display: none;
+  }
+
+  .reset-btn:active {
+    background: rgba(0,245,255,0.15);
+    border-color: var(--accent);
+    transform: scale(0.96);
+  }
+
+  /* Touch circles */
+  .touch-circle {
+    position: fixed;
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(0);
+    pointer-events: none;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-weight: 700;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .touch-circle.active {
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  .touch-circle .ripple-ring {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    opacity: 0.6;
+    animation: rippleExpand 1.5s ease-out infinite;
+  }
+
+  .touch-circle .ripple-ring:nth-child(2) {
+    animation-delay: 0.5s;
+  }
+
+  .touch-circle .ripple-ring:nth-child(3) {
+    animation-delay: 1s;
+  }
+
+  @keyframes rippleExpand {
+    0%   { transform: scale(1);   opacity: 0.6; }
+    100% { transform: scale(2.2); opacity: 0; }
+  }
+
+  .touch-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    z-index: 1;
+  }
+
+  .touch-waiting .touch-inner::after {
+    content: '●';
+    font-size: 32px;
+    color: inherit;
+    animation: waitPulse 0.8s ease-in-out infinite alternate;
+  }
+
+  @keyframes waitPulse {
+    from { opacity: 0.5; transform: scale(0.9); }
+    to   { opacity: 1;   transform: scale(1.1); }
+  }
+
+  .touch-number {
+    font-size: 42px;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 2px 20px currentColor;
+    display: none;
+  }
+
+  .touch-rank-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    opacity: 0.8;
+    margin-top: 2px;
+    display: none;
+  }
+
+  /* Reveal animation */
+  .touch-circle.revealed .touch-inner::after { display: none; }
+  .touch-circle.revealed .touch-number { display: block; animation: numReveal 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .touch-circle.revealed .touch-rank-label { display: block; }
+
+  @keyframes numReveal {
+    0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0deg);   opacity: 1; }
+  }
+
+  /* Color palette for touches */
+  .color-0 { background: radial-gradient(circle, rgba(255,60,172,0.9), rgba(255,60,172,0.5)); color: #ff3cac; border: 3px solid #ff3cac; box-shadow: 0 0 30px rgba(255,60,172,0.5), inset 0 0 20px rgba(255,60,172,0.2); }
+  .color-1 { background: radial-gradient(circle, rgba(0,245,255,0.9), rgba(0,245,255,0.5)); color: #00f5ff; border: 3px solid #00f5ff; box-shadow: 0 0 30px rgba(0,245,255,0.5), inset 0 0 20px rgba(0,245,255,0.2); }
+  .color-2 { background: radial-gradient(circle, rgba(255,214,0,0.9), rgba(255,214,0,0.5)); color: #ffd600; border: 3px solid #ffd600; box-shadow: 0 0 30px rgba(255,214,0,0.5), inset 0 0 20px rgba(255,214,0,0.2); }
+  .color-3 { background: radial-gradient(circle, rgba(100,255,150,0.9), rgba(100,255,150,0.5)); color: #64ff96; border: 3px solid #64ff96; box-shadow: 0 0 30px rgba(100,255,150,0.5), inset 0 0 20px rgba(100,255,150,0.2); }
+  .color-4 { background: radial-gradient(circle, rgba(255,140,0,0.9), rgba(255,140,0,0.5)); color: #ff8c00; border: 3px solid #ff8c00; box-shadow: 0 0 30px rgba(255,140,0,0.5), inset 0 0 20px rgba(255,140,0,0.2); }
+  .color-5 { background: radial-gradient(circle, rgba(180,100,255,0.9), rgba(180,100,255,0.5)); color: #b464ff; border: 3px solid #b464ff; box-shadow: 0 0 30px rgba(180,100,255,0.5), inset 0 0 20px rgba(180,100,255,0.2); }
+  .color-6 { background: radial-gradient(circle, rgba(255,80,80,0.9), rgba(255,80,80,0.5)); color: #ff5050; border: 3px solid #ff5050; box-shadow: 0 0 30px rgba(255,80,80,0.5), inset 0 0 20px rgba(255,80,80,0.2); }
+  .color-7 { background: radial-gradient(circle, rgba(50,220,180,0.9), rgba(50,220,180,0.5)); color: #32dcb4; border: 3px solid #32dcb4; box-shadow: 0 0 30px rgba(50,220,180,0.5), inset 0 0 20px rgba(50,220,180,0.2); }
+  .color-8 { background: radial-gradient(circle, rgba(255,180,100,0.9), rgba(255,180,100,0.5)); color: #ffb464; border: 3px solid #ffb464; box-shadow: 0 0 30px rgba(255,180,100,0.5), inset 0 0 20px rgba(255,180,100,0.2); }
+  .color-9 { background: radial-gradient(circle, rgba(120,220,255,0.9), rgba(120,220,255,0.5)); color: #78dcff; border: 3px solid #78dcff; box-shadow: 0 0 30px rgba(120,220,255,0.5), inset 0 0 20px rgba(120,220,255,0.2); }
+
+  /* Phase: counting down */
+  #countdown-overlay {
+    position: fixed; inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  #countdown-overlay.visible { opacity: 1; }
+
+  .countdown-num {
+    font-family: 'Space Mono', monospace;
+    font-size: 160px;
+    font-weight: 700;
+    color: white;
+    text-shadow: 0 0 60px rgba(255,255,255,0.8);
+    animation: countBoom 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  }
+
+  @keyframes countBoom {
+    0%   { transform: scale(3); opacity: 0; }
+    40%  { transform: scale(0.9); opacity: 1; }
+    70%  { transform: scale(1.05); }
+    100% { transform: scale(1); opacity: 0; }
+  }
+
+  /* Particles canvas */
+  #particles { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+
+  /* Result summary */
+  #result-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    z-index: 15;
+    padding: 16px 24px 40px;
+    background: linear-gradient(transparent, rgba(0,0,0,0.8));
+    display: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .result-chip {
+    padding: 6px 16px;
+    border-radius: 50px;
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    animation: chipIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  @keyframes chipIn {
+    from { transform: scale(0) translateY(20px); opacity: 0; }
+    to   { transform: scale(1) translateY(0);    opacity: 1; }
+  }
+
+  /* Timer bar */
+  #timer-bar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #ff3cac, #784ba0, #2b86c5, #00f5ff);
+    transform-origin: left;
+    transform: scaleX(0);
+    z-index: 30;
+    transition: transform linear;
+  }
+
+  .state-ready #timer-bar   { transform: scaleX(0); }
+  .state-holding #timer-bar { transform: scaleX(1); }
+</style>
+</head>
+<body class="state-ready">
+
+<canvas id="canvas"></canvas>
+<canvas id="particles"></canvas>
+
+<div id="timer-bar"></div>
+
+<div id="ui">
+  <div class="top-section">
+    <div class="logo">TOUCH ORDER</div>
+    <h1>손가락을<br><span>올려두세요</span></h1>
+  </div>
+
+  <div style="text-align:center">
+    <div class="counter" id="counter">0</div>
+    <div class="counter-label">명 참가 중</div>
+  </div>
+
+  <div class="instruction-box">
+    <div class="instruction-text" id="instruction-text">
+      화면에 <strong>손가락을 올려두세요</strong><br>
+      2명 이상이면 자동으로 순서를 뽑아요
+    </div>
+  </div>
+
+  <button class="reset-btn" id="reset-btn" onclick="resetAll()">🔄 다시 뽑기</button>
+</div>
+
+<div id="countdown-overlay">
+  <div class="countdown-num" id="countdown-num"></div>
+</div>
+
+<div id="result-bar"></div>
+
+<script>
+// ── Audio Engine ──
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+let actx;
+function getCtx() {
+  if (!actx) actx = new AudioContext();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+
+function playTone(freq, type='sine', dur=0.15, vol=0.3, delay=0) {
+  const ctx = getCtx();
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.connect(g); g.connect(ctx.destination);
+  o.type = type;
+  o.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+  o.frequency.exponentialRampToValueAtTime(freq * 0.5, ctx.currentTime + delay + dur);
+  g.gain.setValueAtTime(vol, ctx.currentTime + delay);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + dur);
+  o.start(ctx.currentTime + delay);
+  o.stop(ctx.currentTime + delay + dur + 0.01);
+}
+
+function playTouchDown(colorIdx) {
+  const freqs = [261, 293, 329, 349, 392, 440, 494, 523, 587, 659];
+  playTone(freqs[colorIdx % freqs.length] * 2, 'triangle', 0.18, 0.25);
+}
+
+function playTouchUp() {
+  playTone(200, 'sawtooth', 0.1, 0.15);
+}
+
+function playCountdown(n) {
+  if (n > 0) playTone(440 + n * 110, 'square', 0.12, 0.3);
+  else playReveal();
+}
+
+function playReveal() {
+  const ctx = getCtx();
+  [523, 659, 784, 1047].forEach((f, i) => playTone(f, 'triangle', 0.3, 0.2, i * 0.07));
+}
+
+function playNumberReveal(n) {
+  const notes = [0,2,4,5,7,9,11,12,14,16];
+  const baseFreq = 261.63;
+  const semitone = notes[(n-1) % notes.length];
+  const freq = baseFreq * Math.pow(2, semitone / 12);
+  playTone(freq * 2, 'triangle', 0.2, 0.3);
+  playTone(freq * 3, 'sine', 0.15, 0.15, 0.05);
+}
+
+// ── Particle System ──
+const pCanvas = document.getElementById('particles');
+const pCtx = pCanvas.getContext('2d');
+let particles = [];
+
+function resizeParticleCanvas() {
+  pCanvas.width = window.innerWidth;
+  pCanvas.height = window.innerHeight;
+}
+resizeParticleCanvas();
+window.addEventListener('resize', resizeParticleCanvas);
+
+function spawnBurst(x, y, color, count = 20) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const speed = 2 + Math.random() * 6;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 2,
+      color,
+      size: 3 + Math.random() * 6,
+      life: 1,
+      decay: 0.02 + Math.random() * 0.03,
+      shape: Math.random() > 0.5 ? 'circle' : 'star'
+    });
+  }
+}
+
+function spawnConfetti(x, y, count = 30) {
+  const colors = ['#ff3cac','#00f5ff','#ffd600','#64ff96','#ff8c00','#b464ff'];
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI * 0.5 + (Math.random() - 0.5) * Math.PI;
+    const speed = 4 + Math.random() * 8;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed * (Math.random() > 0.5 ? 1 : -1),
+      vy: Math.sin(angle) * speed - 3,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      size: 4 + Math.random() * 5,
+      life: 1,
+      decay: 0.015 + Math.random() * 0.02,
+      shape: 'rect',
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.2,
+      gravity: 0.15
+    });
+  }
+}
+
+function drawStar(ctx, x, y, r, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 4) / 5 - Math.PI / 2;
+    const ai = a + Math.PI / 5;
+    if (i === 0) ctx.moveTo(x + r * Math.cos(a), y + r * Math.sin(a));
+    else ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+    ctx.lineTo(x + r * 0.4 * Math.cos(ai), y + r * 0.4 * Math.sin(ai));
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function animateParticles() {
+  pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.95;
+    if (p.gravity) p.vy += p.gravity; else p.vy *= 0.95;
+    if (p.rotation !== undefined) p.rotation += p.rotSpeed;
+    p.life -= p.decay;
+
+    if (p.shape === 'star') {
+      drawStar(pCtx, p.x, p.y, p.size, p.color, p.life);
+    } else if (p.shape === 'rect') {
+      pCtx.save();
+      pCtx.globalAlpha = p.life;
+      pCtx.fillStyle = p.color;
+      pCtx.translate(p.x, p.y);
+      pCtx.rotate(p.rotation || 0);
+      pCtx.fillRect(-p.size/2, -p.size/4, p.size, p.size/2);
+      pCtx.restore();
+    } else {
+      pCtx.save();
+      pCtx.globalAlpha = p.life;
+      pCtx.fillStyle = p.color;
+      pCtx.shadowColor = p.color;
+      pCtx.shadowBlur = p.size * 2;
+      pCtx.beginPath();
+      pCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      pCtx.fill();
+      pCtx.restore();
+    }
+  }
+  requestAnimationFrame(animateParticles);
+}
+animateParticles();
+
+// ── Connection Canvas ──
+const mainCanvas = document.getElementById('canvas');
+const mCtx = mainCanvas.getContext('2d');
+function resizeMainCanvas() {
+  mainCanvas.width = window.innerWidth;
+  mainCanvas.height = window.innerHeight;
+}
+resizeMainCanvas();
+window.addEventListener('resize', resizeMainCanvas);
+
+// ── State ──
+const HOLD_TIME = 2500; // ms to hold before reveal
+const CIRCLE_SIZE = 100;
+
+let touches = {};       // id → {x, y, el, colorIdx, revealed}
+let state = 'ready';    // 'ready' | 'holding' | 'revealing' | 'done'
+let holdTimer = null;
+let colorPool = [0,1,2,3,4,5,6,7,8,9];
+let usedColors = [];
+let revealOrder = [];
+let revealIdx = 0;
+let colorIdx = 0;
+
+const RANK_LABELS = ['1등','2등','3등','4등','5등','6등','7등','8등','9등','10등'];
+
+function getNextColor() {
+  const c = colorIdx % 10;
+  colorIdx++;
+  return c;
+}
+
+function getColorHex(idx) {
+  const colors = ['#ff3cac','#00f5ff','#ffd600','#64ff96','#ff8c00','#b464ff','#ff5050','#32dcb4','#ffb464','#78dcff'];
+  return colors[idx % colors.length];
+}
+
+function createTouchCircle(id, x, y) {
+  const el = document.createElement('div');
+  el.className = 'touch-circle';
+  const ci = getNextColor();
+  el.classList.add(`color-${ci}`);
+  el.style.width = el.style.height = CIRCLE_SIZE + 'px';
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+
+  // Ripple rings
+  for (let i = 0; i < 3; i++) {
+    const ring = document.createElement('div');
+    ring.className = 'ripple-ring';
+    el.appendChild(ring);
+  }
+
+  const inner = document.createElement('div');
+  inner.className = 'touch-inner touch-waiting';
+
+  const numEl = document.createElement('div');
+  numEl.className = 'touch-number';
+
+  const rankEl = document.createElement('div');
+  rankEl.className = 'touch-rank-label';
+
+  inner.appendChild(numEl);
+  inner.appendChild(rankEl);
+  el.appendChild(inner);
+
+  document.body.appendChild(el);
+
+  requestAnimationFrame(() => el.classList.add('active'));
+
+  // Particle burst on touch
+  spawnBurst(x, y, getColorHex(ci), 12);
+  playTouchDown(ci);
+
+  touches[id] = { x, y, el, colorIdx: ci, inner, numEl, rankEl, revealed: false };
+  updateCounter();
+}
+
+function removeTouchCircle(id) {
+  if (!touches[id]) return;
+  if (state !== 'revealing' && state !== 'done') {
+    const { el, x, y, colorIdx: ci } = touches[id];
+    spawnBurst(x, y, getColorHex(ci), 8);
+    playTouchUp();
+    el.classList.remove('active');
+    setTimeout(() => el.remove(), 300);
+    delete touches[id];
+    updateCounter();
+    checkHoldState();
+  }
+}
+
+function updateCounter() {
+  const n = Object.keys(touches).length;
+  document.getElementById('counter').textContent = n;
+  const btn = document.getElementById('reset-btn');
+  if (state === 'done') {
+    btn.style.display = 'block';
+  }
+}
+
+function checkHoldState() {
+  const n = Object.keys(touches).length;
+  if (n >= 2 && state === 'ready') {
+    startHolding();
+  } else if ((n < 2 || n === 0) && state === 'holding') {
+    cancelHolding();
+  }
+}
+
+function startHolding() {
+  state = 'holding';
+  document.body.className = 'state-holding';
+  document.getElementById('instruction-text').innerHTML = '손 떼지 말고 <strong>기다려요</strong>! 🤞';
+  
+  const timerBar = document.getElementById('timer-bar');
+  timerBar.style.transition = `transform ${HOLD_TIME}ms linear`;
+  requestAnimationFrame(() => { timerBar.style.transform = 'scaleX(1)'; });
+
+  holdTimer = setTimeout(() => {
+    if (Object.keys(touches).length >= 2) startRevealing();
+  }, HOLD_TIME);
+}
+
+function cancelHolding() {
+  state = 'ready';
+  document.body.className = 'state-ready';
+  document.getElementById('instruction-text').innerHTML = '화면에 <strong>손가락을 올려두세요</strong><br>2명 이상이면 자동으로 순서를 뽑아요';
+  clearTimeout(holdTimer);
+  const timerBar = document.getElementById('timer-bar');
+  timerBar.style.transition = 'transform 0.3s ease';
+  timerBar.style.transform = 'scaleX(0)';
+}
+
+// ── Countdown & Reveal ──
+async function startRevealing() {
+  state = 'revealing';
+  clearTimeout(holdTimer);
+
+  // Build randomized order
+  const ids = Object.keys(touches);
+  revealOrder = ids.slice().sort(() => Math.random() - 0.5);
+  revealIdx = 0;
+
+  // Countdown 3-2-1
+  document.getElementById('instruction-text').innerHTML = '순서 발표!';
+  for (let i = 3; i >= 1; i--) {
+    await showCountdown(i);
+  }
+  await showCountdownText('GO!');
+
+  // Reveal one by one
+  for (let i = 0; i < revealOrder.length; i++) {
+    await revealNext(i + 1);
+    await sleep(300);
+  }
+
+  state = 'done';
+  document.getElementById('reset-btn').style.display = 'block';
+  document.getElementById('instruction-text').innerHTML = '✨ <strong>순서가 정해졌어요!</strong>';
+  
+  // Big confetti burst
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  spawnConfetti(cx, cy, 60);
+  setTimeout(() => spawnConfetti(cx * 0.5, cy * 0.3, 40), 200);
+  setTimeout(() => spawnConfetti(cx * 1.5, cy * 0.3, 40), 400);
+
+  showResultBar();
+}
+
+function showCountdown(n) {
+  return new Promise(resolve => {
+    const overlay = document.getElementById('countdown-overlay');
+    const num = document.getElementById('countdown-num');
+    num.textContent = n;
+    num.style.animation = 'none';
+    overlay.classList.add('visible');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        num.style.animation = 'countBoom 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards';
+      });
+    });
+    playCountdown(n);
+    setTimeout(() => { overlay.classList.remove('visible'); resolve(); }, 800);
+  });
+}
+
+function showCountdownText(text) {
+  return new Promise(resolve => {
+    const overlay = document.getElementById('countdown-overlay');
+    const num = document.getElementById('countdown-num');
+    num.textContent = text;
+    num.style.animation = 'none';
+    overlay.classList.add('visible');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        num.style.animation = 'countBoom 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards';
+      });
+    });
+    playReveal();
+    setTimeout(() => { overlay.classList.remove('visible'); resolve(); }, 800);
+  });
+}
+
+function revealNext(num) {
+  return new Promise(resolve => {
+    const id = revealOrder[num - 1];
+    const t = touches[id];
+    if (!t) return resolve();
+
+    t.numEl.textContent = num;
+    t.rankEl.textContent = RANK_LABELS[num - 1] || `${num}번째`;
+    t.inner.classList.remove('touch-waiting');
+    t.el.classList.add('revealed');
+    t.revealed = true;
+
+    // Burst effect at touch location
+    spawnBurst(t.x, t.y, getColorHex(t.colorIdx), num === 1 ? 35 : 15);
+    if (num === 1) spawnConfetti(t.x, t.y, 25);
+    playNumberReveal(num);
+
+    // Scale pulse on circle
+    t.el.style.transform = 'translate(-50%, -50%) scale(1.3)';
+    setTimeout(() => { t.el.style.transform = 'translate(-50%, -50%) scale(1)'; }, 200);
+
+    setTimeout(resolve, 500);
+  });
+}
+
+function showResultBar() {
+  const bar = document.getElementById('result-bar');
+  bar.style.display = 'flex';
+  bar.innerHTML = '';
+  revealOrder.forEach((id, i) => {
+    const t = touches[id];
+    if (!t) return;
+    const chip = document.createElement('div');
+    chip.className = 'result-chip';
+    chip.style.background = getColorHex(t.colorIdx) + '33';
+    chip.style.border = `1px solid ${getColorHex(t.colorIdx)}`;
+    chip.style.color = getColorHex(t.colorIdx);
+    chip.style.animationDelay = `${i * 0.1}s`;
+    chip.textContent = `${i + 1}번째`;
+    bar.appendChild(chip);
+  });
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+// ── Connection Lines ──
+function drawConnections() {
+  mCtx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+  const pts = Object.values(touches);
+  if (pts.length < 2 || state === 'done') return;
+
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      const a = pts[i], b = pts[j];
+      const grad = mCtx.createLinearGradient(a.x, a.y, b.x, b.y);
+      grad.addColorStop(0, getColorHex(a.colorIdx) + '66');
+      grad.addColorStop(1, getColorHex(b.colorIdx) + '66');
+      mCtx.strokeStyle = grad;
+      mCtx.lineWidth = 1.5;
+      mCtx.setLineDash([6, 8]);
+      mCtx.lineDashOffset = -Date.now() / 30;
+      mCtx.beginPath();
+      mCtx.moveTo(a.x, a.y);
+      mCtx.lineTo(b.x, b.y);
+      mCtx.stroke();
+    }
+  }
+}
+
+function animateMain() {
+  drawConnections();
+  requestAnimationFrame(animateMain);
+}
+animateMain();
+
+// ── Reset ──
+function resetAll() {
+  // Remove all circles
+  Object.values(touches).forEach(t => t.el.remove());
+  touches = {};
+  colorIdx = 0;
+  revealOrder = [];
+  revealIdx = 0;
+  state = 'ready';
+  document.body.className = 'state-ready';
+  document.getElementById('counter').textContent = '0';
+  document.getElementById('instruction-text').innerHTML = '화면에 <strong>손가락을 올려두세요</strong><br>2명 이상이면 자동으로 순서를 뽑아요';
+  document.getElementById('reset-btn').style.display = 'none';
+  document.getElementById('result-bar').style.display = 'none';
+  document.getElementById('result-bar').innerHTML = '';
+  document.getElementById('timer-bar').style.transition = 'none';
+  document.getElementById('timer-bar').style.transform = 'scaleX(0)';
+  particles = [];
+  clearTimeout(holdTimer);
+  playTone(440, 'triangle', 0.2, 0.2);
+}
+
+// ── Touch Events ──
+document.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (state === 'revealing' || state === 'done') return;
+  Array.from(e.changedTouches).forEach(t => {
+    if (!touches[t.identifier]) {
+      createTouchCircle(t.identifier, t.clientX, t.clientY);
+    }
+  });
+  checkHoldState();
+}, { passive: false });
+
+document.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (state === 'revealing' || state === 'done') return;
+  Array.from(e.changedTouches).forEach(t => {
+    if (touches[t.identifier]) {
+      touches[t.identifier].x = t.clientX;
+      touches[t.identifier].y = t.clientY;
+      touches[t.identifier].el.style.left = t.clientX + 'px';
+      touches[t.identifier].el.style.top = t.clientY + 'px';
+    }
+  });
+}, { passive: false });
+
+document.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  if (state === 'revealing' || state === 'done') return;
+  Array.from(e.changedTouches).forEach(t => removeTouchCircle(t.identifier));
+}, { passive: false });
+
+document.addEventListener('touchcancel', (e) => {
+  e.preventDefault();
+  Array.from(e.changedTouches).forEach(t => removeTouchCircle(t.identifier));
+}, { passive: false });
+
+// Mouse fallback for testing on desktop
+let mouseDown = false;
+document.addEventListener('mousedown', (e) => {
+  if (state === 'revealing' || state === 'done') return;
+  mouseDown = true;
+  createTouchCircle('mouse', e.clientX, e.clientY);
+  checkHoldState();
+});
+document.addEventListener('mousemove', (e) => {
+  if (!mouseDown || state === 'revealing' || state === 'done') return;
+  if (touches['mouse']) {
+    touches['mouse'].x = e.clientX;
+    touches['mouse'].y = e.clientY;
+    touches['mouse'].el.style.left = e.clientX + 'px';
+    touches['mouse'].el.style.top = e.clientY + 'px';
+  }
+});
+document.addEventListener('mouseup', () => {
+  mouseDown = false;
+  removeTouchCircle('mouse');
+});
+</script>
+</body>
+</html>
